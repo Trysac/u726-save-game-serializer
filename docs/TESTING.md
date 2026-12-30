@@ -3,34 +3,21 @@
 ## Running
 
 ```sh
-cmake -P scripts/check.cmake -- tests   # Catch2 tests under llvm-cov
-cmake -P scripts/check.cmake            # every gate, as CI and the factory run it
+cmake -P scripts/check.cmake -- tests  # tests with coverage
+cmake -P scripts/check.cmake           # every gate
 ```
 
 ## Policy
 
-- Line coverage of the library (`include/` and `src/`, measured by llvm-cov) must stay
-  at or above 80 %; the gate fails below it.
-- Tests exercise the public API. They assert every observable effect: returned values, thrown
-  exceptions (`CHECK_THROWS_MATCHES`) and their messages.
-- Property tests draw inputs with Catch2 generators (`GENERATE(take(200, random(...)))`) and
-  state invariants such as idempotence or round trips; the test run fixes the random seed.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order.
+The tests are Catch2 v3 `TEST_CASE`s in `tests/`. They use the public API and `detail::BinaryWriter`/`detail::BinaryReader` for encoding checks, assert thrown `SaveError` codes with `CHECK_THROWS_MATCHES` or `CHECK_THROWS_AS`, and use fixed random seeds. They perform no network access and have no wall-clock dependence.
 
 ## Tiers
 
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance
-  on small fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Tag the test case with
-  `[conformance]` (`TEST_CASE("name", "[conformance]")`); the local run filters the tag out
-  (`~[conformance]`) unless `FABRICA_CI=1`, while the lint gate always compiles it. The CI
-  `conformance` job sets `FABRICA_CI=1` and runs the full suite. Tools are installed by the
-  optional `ci/conformance-setup.sh` (bash, CI only; verify every download against a pinned
-  SHA-256), and tests `SKIP()` cleanly when their tool is missing.
+The cases that prove the specification are tagged `[acceptance]`; the others are tagged by area (`[fields]`, `[migrations]`, `[file]`, `[readme]`). `round_trip property test` is also tagged `[property]`. The conformance suite was not run for this repository.
 
 ## Layout
 
-Tests live in `tests/`, one `*_test.cpp` file per area, all linked into one Catch2 executable.
-Fixtures and golden files go in `tests/fixtures/` (never compiled); tests open them relative to
-the repository root, the working directory of the test run.
+- `tests/save_game_serializer_test.cpp`: format, fields, migrations, damage and files.
+- `tests/readme_example_test.cpp`: the examples of the README.
+
+The property test saves and loads 1,000 generated `Player` values using `std::mt19937` seeded from `{20260101U, 37U, 91U}`. `tests/fixtures/golden_save.txt` holds the expected hexadecimal bytes for the golden-file check; the test opens it as `tests/fixtures/golden_save.txt` relative to the repository root.

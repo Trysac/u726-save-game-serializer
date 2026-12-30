@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added a versioned binary save-game serializer with field-based description, migrations, CRC-32 integrity, and safe file replacement.
 - Initial project structure from the factory utility template.

@@ -1,16 +1,15 @@
 # save-game-serializer
 
-> Versioned binary format for saved games with field ids, migrations, checksums and safe replacement of the file on disk C++20 library `save-game-serializer`, namespace `trysac::save_game_serializer`, CMake target
-> `trysac::save_game_serializer`, MIT licensed, standard library only.
+> Versioned binary format for saved games with field ids, migrations, CRC-32 checksums and safe replacement of the file on disk. C++20 library `save-game-serializer`, namespace `trysac::save_game_serializer`, CMake target `trysac::save_game_serializer`, MIT licensed, standard library only.
 
 ## Docs
 
-- [README](README.md): problem, install, usage example
-- [AGENTS](AGENTS.md): commands, folder map, conventions, limits
-- [Architecture](docs/ARCHITECTURE.md): shape of the library and its public API
-- [Testing](docs/TESTING.md): how to run and extend the tests
+- [README](README.md): problem, installation, usage example and API summary
+- [Architecture](docs/ARCHITECTURE.md): binary format, serialization, migrations, file safety and errors
+- [Testing](docs/TESTING.md): the Catch2 tests that exist and how to run them
+- [Security](docs/SECURITY.md): integrity checks, defended and undefended threats
 
 ## Optional
 
+- [Project](docs/PROJECT.md): objective, scope and out-of-scope items
 - [Stack](docs/STACK.md): tools used and discarded
-- [Changelog](CHANGELOG.md): release history
