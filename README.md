@@ -1,51 +1,101 @@
 # save-game-serializer
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/Trysac/u726-save-game-serializer/actions/workflows/ci.yml/badge.svg)](https://github.com/Trysac/u726-save-game-serializer/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Versioned binary format for saved games with field ids, migrations, checksums and safe replacement of the file on disk
+Versioned binary format for saved games with field ids, migrations, CRC-32 checksums and safe replacement of the file on disk.
 
-## Problem
+## Features
 
-Describe in two or three sentences the concrete problem this utility solves, who hits it, and what
-they do today without it. Replace this paragraph when the first real feature lands.
+- One description lists the fields with numeric ids; the same function writes and reads.
+- Unknown fields are skipped and missing fields keep their default, so additive changes need no migration.
+- `Migrations` changes the stored values from one schema version to the next, nested objects included; a missing step throws `missing_migration`.
+- CRC-32 over the header and the payload: a changed byte anywhere in the save throws `SaveError`.
+- `save_file` replaces the file through a temporary file and keeps the previous valid save as `.bak`; `load_file` falls back to it and says so in `LoadResult::recovered`.
+- Field types: integers, `bool`, `float`, `double`, `std::string`, `std::vector`, `std::map`, `std::optional`, `std::variant`, enumerations and types with a `serialize(archive)` method.
+- Integers are varints (zigzag when signed); `float` and `double` keep their exact bits, `NaN` included. A stored value that does not fit the field throws `type_mismatch`.
+- `long double` is not supported, and a payload must fit a 32-bit length.
 
-## Install
+## Installation
 
-A C++20 library built with CMake. Until it is published to a vcpkg registry, add this repository
-at a release tag as a subdirectory (or through `FetchContent`) and link its target:
+This library is not published to a package registry. Install it from the repository:
 
-```cmake
-add_subdirectory(u726-save-game-serializer)
-target_link_libraries(app PRIVATE trysac::save_game_serializer)
+```sh
+git clone https://github.com/Trysac/u726-save-game-serializer.git
+cd u726-save-game-serializer
+cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build
 ```
 
-Requires a C++20 compiler and CMake 3.29 or newer. No dependencies outside the C++ standard
-library.
+The library has no dependencies; the build of the repository also needs Catch2 for its tests.
 
 ## Usage
 
 ```cpp
-#include <trysac/save_game_serializer/text.hpp>
+#include <iostream>
+#include <string>
 
-// normalize trims surrounding whitespace and lower-cases the text.
-auto name = trysac::save_game_serializer::normalize("  Hello World ");  // "hello world"
+#include "trysac/save_game_serializer/archive.hpp"
+#include "trysac/save_game_serializer/file.hpp"
+#include "trysac/save_game_serializer/migrations.hpp"
 
-// Blank input is rejected explicitly instead of returning an empty string.
-trysac::save_game_serializer::normalize("   ");  // throws BlankInputError ("input is blank")
+namespace sgs = trysac::save_game_serializer;
+
+struct Player {
+  std::string name;
+  int level = 1;
+};
+
+// The same function writes and reads.
+void describe(sgs::Archive auto& archive, Player& player) {
+  archive.field(1, player.name);
+  archive.field(2, player.level);
+}
+
+int main() {
+  const auto fields = [](auto& archive, Player& p) { describe(archive, p); };
+
+  Player player{.name = "Alice", .level = 10};
+  sgs::save_file("player.sav", sgs::save(fields, player, 1));
+
+  Player loaded;
+  const sgs::LoadResult file = sgs::load_file("player.sav");
+  sgs::load(fields, loaded, file.data, 1);
+  std::cout << loaded.name << " " << loaded.level << "\n";  // Alice 10
+}
 ```
 
-## Documentation
+Every failure throws `SaveError`; its `code()` says which one. When a field has the wrong type, `load` may already have
+read other fields, so load into a new object and replace the old one afterwards.
 
-- [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/decisions/)
-- [Testing](docs/TESTING.md) and [security](docs/SECURITY.md)
-- [Project record](docs/PROJECT.md) and [stack](docs/STACK.md)
-- [Changelog](CHANGELOG.md) and [contributing guide](CONTRIBUTING.md)
+### Migrations
+
+```cpp
+// Version 1 stored the level as a number in field 2; version 2 stores a rank name in field 3.
+const auto migrations = sgs::Migrations().add(1, 2, [](sgs::FieldMap& fields) {
+  const int level = sgs::read_field<int>(fields, 2).value_or(1);
+  sgs::write_field(fields, 3, std::string(level >= 10 ? "captain" : "recruit"));
+  fields.erase(2);
+});
+sgs::load(fields, player, data, 2, migrations);
+```
+
+Steps are chained with further calls to `add`. A nested object is read with `read_field<FieldMap>`, changed and stored
+again with `write_field`. Without the `migrations` argument, `load` reads older data as it is.
 
 ## How to verify
 
-Run `make ci` from the repository root. It runs the same gate as the factory and CI, and it must pass before a pull request.
+```sh
+cmake -P scripts/configure.cmake  # once, after cloning
+cmake -P scripts/check.cmake      # format, lint, tests, docs and security checks
+```
+
+The conformance suite was not run for this repository.
+
+## Security
+
+The CRC-32 checksum detects accidental damage. It does not stop a user who edits the file on purpose from changing the data and recomputing the checksum; encryption and anti-tamper measures are not part of this library. See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and limits.
 
 ## License
 
-[MIT](LICENSE) (c) 2026 Miguel Gomez
+MIT
